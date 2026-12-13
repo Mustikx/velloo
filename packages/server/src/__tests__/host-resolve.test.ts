@@ -13,8 +13,8 @@ import { dirname, join, resolve, sep } from "node:path";
 import { resolveHostPackage, resolveInHost } from "../host-resolve.ts";
 
 /** A host app directory, holding the files given by relative path. */
-function host(files: Record<string, string> = {}): string {
-  const root = mkdtempSync(join(tmpdir(), "velloo-host-resolve-"));
+function host(files: Record<string, string> = {}, base = tmpdir()): string {
+  const root = mkdtempSync(join(base, "velloo-host-resolve-"));
   for (const [path, content] of Object.entries(files)) {
     mkdirSync(dirname(join(root, path)), { recursive: true });
     writeFileSync(join(root, path), content);
@@ -22,11 +22,26 @@ function host(files: Record<string, string> = {}): string {
   return root;
 }
 
-function nodeModulesAbove(dir: string): boolean {
+function nodeModulesAbove(dir: string): string | null {
   for (let at = dir; ; at = dirname(at)) {
-    if (existsSync(join(at, "node_modules"))) return true;
-    if (dirname(at) === at) return false;
+    const found = join(at, "node_modules");
+    if (existsSync(found)) return found;
+    if (dirname(at) === at) return null;
   }
+}
+
+/** A temp directory with no `node_modules` on its path: auto-install never engages under one. */
+function cleanTempDir(): string {
+  const inTheWay: string[] = [];
+  for (const base of [tmpdir(), process.env.RUNNER_TEMP, "/var/tmp", "/dev/shm"]) {
+    if (!base || !existsSync(base)) continue;
+    const found = nodeModulesAbove(base);
+    if (!found) return base;
+    inTheWay.push(found);
+  }
+  throw new Error(
+    `This guard needs a temp directory with no node_modules above it; remove: ${inTheWay.join(", ")}`,
+  );
 }
 
 /** The shape of a package directory in Bun's install cache. */
@@ -209,9 +224,11 @@ test("nothing else in the server asks Bun's resolver about a host app", () => {
  * downloading Mantine, so the probes must not ask.
  */
 describe("a host app with no node_modules", () => {
-  const root = host({ "index.html": "<h1>static</h1>", "package.json": '{"name":"app"}' });
-
   async function probe(expression: string): Promise<{ answer: unknown; cached: string[] }> {
+    const root = host(
+      { "index.html": "<h1>static</h1>", "package.json": '{"name":"app"}' },
+      cleanTempDir(),
+    );
     const cache = mkdtempSync(join(tmpdir(), "velloo-bun-cache-"));
     const source = resolve(import.meta.dir, "..");
     const script = `
@@ -235,24 +252,15 @@ describe("a host app with no node_modules", () => {
     return { answer: JSON.parse(stdout), cached: readdirSync(cache) };
   }
 
-  // Vacuous under a stray `/tmp/node_modules`: auto-install never engages there.
-  test.skipIf(nodeModulesAbove(root))(
-    "is offered no recipe, and nothing is fetched to decide",
-    async () => {
-      const { answer, cached } = await probe("recipesForHost(hostRoot).map((r) => r.id)");
-      expect(answer).toEqual([]);
-      expect(cached).toEqual([]);
-    },
-    60_000,
-  );
+  test("is offered no recipe, and nothing is fetched to decide", async () => {
+    const { answer, cached } = await probe("recipesForHost(hostRoot).map((r) => r.id)");
+    expect(answer).toEqual([]);
+    expect(cached).toEqual([]);
+  }, 60_000);
 
-  test.skipIf(nodeModulesAbove(root))(
-    "has no package installed, and nothing is fetched to decide",
-    async () => {
-      const { answer, cached } = await probe('resolveHostPackage("is-odd/package.json", hostRoot)');
-      expect(answer).toBeNull();
-      expect(cached).toEqual([]);
-    },
-    60_000,
-  );
+  test("has no package installed, and nothing is fetched to decide", async () => {
+    const { answer, cached } = await probe('resolveHostPackage("is-odd/package.json", hostRoot)');
+    expect(answer).toBeNull();
+    expect(cached).toEqual([]);
+  }, 60_000);
 });
