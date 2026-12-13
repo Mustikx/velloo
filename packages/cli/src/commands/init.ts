@@ -72,7 +72,8 @@ export default defineCommand({
     },
     initialContent: {
       type: "string",
-      description: "Initial content: sample | blank | redesign-screen | component | custom | scan",
+      description:
+        "Initial content: sample | blank | redesign-screen | component | custom | scan | sketchbook",
     },
     screenName: {
       type: "string",
@@ -84,7 +85,7 @@ export default defineCommand({
     },
     request: {
       type: "string",
-      description: "Free-text design request for --start=custom",
+      description: "Free-text design request for --start=custom or --initial-content=sketchbook",
     },
     themePreset: {
       type: "string",

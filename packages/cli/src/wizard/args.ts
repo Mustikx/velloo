@@ -174,5 +174,8 @@ export function answersFromArgs(args: InitCliArgs): WizardAnswers {
     ...(screenName ? { screenName } : {}),
     ...(componentDescription ? { componentDescription } : {}),
     ...(customRequest ? { customRequest } : {}),
+    ...(customRequest && initialContent === "sketchbook"
+      ? { sketchbookRequest: customRequest }
+      : {}),
   };
 }

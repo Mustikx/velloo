@@ -130,6 +130,20 @@ describe("velloo init", () => {
     expect(await Bun.file(join(design, ".design/cache/.gitkeep")).exists()).toBe(false);
   }, 30_000);
 
+  test("a non-interactive sketchbook start keeps --request", async () => {
+    const { exitCode, stderr } = await runInit(tmp, [
+      "--non-interactive",
+      "--no-connect",
+      "--initial-content=sketchbook",
+      "--request=a new pricing page",
+    ]);
+    if (exitCode !== 0) throw new Error(`velloo init failed (${exitCode}): ${stderr}`);
+    const dir = join(designDir(tmp), "sketchbooks");
+    const [file] = await jsonFiles(dir);
+    const sketchbook = JSON.parse(await readFile(join(dir, file as string), "utf8"));
+    expect(sketchbook.request).toBe("a new pricing page");
+  }, 30_000);
+
   test("--design-folder controls where the design lands under the app root", async () => {
     const { exitCode } = await runInit(tmp, ["--design-folder=design", "--initial-content=blank"]);
     expect(exitCode).toBe(0);
